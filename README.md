@@ -4,65 +4,41 @@ Explore predicted AM radio reception on every broadcast channel (530–1700 kHz)
 and the Caribbean, hour by hour. Compare stations at your location and see how a loop antenna's
 null affects interference.
 
+**Live site:** [mw.emilio2601.dev](https://mw.emilio2601.dev)
+
+![mw-explorer propagation map and station comparison](docs/screenshot.png)
+
 ## How it works
 
-- **Stations** come from the FCC AM Query (US licenses plus foreign notifications), checked against
-  [ISED](https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip) for Canada and the
-  [CRT license registry](https://rpc.crt.gob.mx/vrpc/visor/downloads) for Mexico. Unnamed plan
-  allotments, deleted calls and duplicate notifications are dropped; day/night transmitter sites
-  are merged. Manual corrections to station data and power estimates are recorded in
-  `station_overrides.json`.
-- **Travelers’ information stations (TIS)** come from the FCC ULS public-safety license data.
-  Each fixed transmitter site is listed separately.
-- **Antennas** use licensed day/night patterns. Directional arrays use the FCC standard
-  pattern (47 CFR 73.150/73.160). TIS coverage uses reported power and antenna data where available.
-- **Skywave** approximates ITU-R P.1147 using sunspot number, geomagnetic latitude and the hour
-  relative to sunset/sunrise at the path midpoint, with increased absorption during daylight.
-  **Groundwave** uses a flat-earth Norton approximation with an approximate curvature loss.
-- **Live correction:** for the current hour, WSPR 630 m/160 m paths that resemble each station's
-  path are compared with their own nighttime baseline; the median change adjusts skywave.
-
-The P.1147 coefficients were reconstructed from memory, and daytime absorption is an estimate.
-Absolute field strengths may be off by several dB. Comparisons between stations on the same
-channel are more reliable.
+- **Stations:** FCC AM Query (US licenses and foreign notifications), cross-checked against
+  [ISED](https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip) (Canada) and the
+  [CRT registry](https://rpc.crt.gob.mx/vrpc/visor/downloads) (Mexico), plus FCC ULS data for
+  travelers’ information stations. Manual corrections live in `station_overrides.json`.
+- **Antennas:** Licensed day/night directional patterns using the FCC standard pattern
+  (47 CFR 73.150/73.160).
+- **Propagation:** Skywave models ITU-R P.1147 from sunspot number, geomagnetic latitude and solar
+  hour at the path midpoint; groundwave uses a Norton model with curvature loss. Relative
+  comparisons between stations on the same channel are more reliable than absolute dBµV/m values.
+- **Live correction:** For the current hour, WSPR 630 m/160 m paths similar to each station's path
+  are compared against their nighttime baseline and the median shift adjusts skywave.
 
 ## Running locally
 
 Requires Python 3.9+ with no third-party packages.
 
 ```bash
-python3 -m mw_explorer build          # station database + 48 hours of grids for every channel
+python3 -m mw_explorer build          # build station database + 48 hours of coverage grids
 python3 -m mw_explorer serve --open   # http://127.0.0.1:8766/
 python3 -m mw_explorer report --freq 540 --home 40.71,-74.01 --target XEWA --wspr
-python3 -m unittest                   # tests
+python3 -m unittest
 ```
 
-The first build downloads the FCC, ISED, CRT and ULS data and computes coverage for 48 hours.
-Allow several hundred MB for source downloads and build output. Data is stored in `./data/`;
-set `MW_DATA_DIR` to use another location.
-
-Use `--freq 540` for a single-channel build, `--workers 3` to limit CPU use, or `--refresh` to
-refresh the source data. Run `python3 -m mw_explorer build --help` for all options.
-
-## API
-
-- `GET /api/home?freq=540&lat=40.71&lon=-74.01&start=YYYYMMDDHH&n=13` — sky, ground and total
-  dBµV/m from every station within 5,000 km, per hour, plus current Kp.
-- `GET /api/wspr?freq=540&lat=40.71&lon=-74.01&i=1,4` — live WSPR skywave correction for those
-  station indices (current hour). Cached 15 minutes.
-- `GET /api/health`
-
-Per-client rate limits apply (60 home / 10 WSPR requests per minute).
+The first build downloads source data and computes coverage for every channel (several hundred MB,
+stored in `./data/` or `MW_DATA_DIR`). Pass `--freq 540` to build a single channel; run
+`python3 -m mw_explorer build --help` for all options.
 
 ## Hosting
 
-The included `Dockerfile` uses Python 3.12 and starts the web server. Mount persistent storage at
-`/data`, writable by UID/GID 1000, to keep the cache and build output. Set `PORT` to the port your
-host expects; the server defaults to 8766.
-
-Run `python3 -m mw_explorer build` before using the explorer, then schedule it daily. The build
-process and web server must share the same data directory. Each build covers 48 hours by default,
-allowing the 24-hour slider to stay populated between daily runs.
-
-For Dokku, `Procfile` defines the web process and `app.json` provides a daily build schedule and
-startup health check. Adjust the schedule and worker count for your host.
+A `Dockerfile`, `Procfile`, and `app.json` are included. Mount persistent storage at `/data`, set
+`PORT` if needed (default `8766`), and run `python3 -m mw_explorer build` daily against the same
+data directory.
